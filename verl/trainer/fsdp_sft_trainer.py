@@ -32,7 +32,7 @@ import hydra
 import torch
 import torch.distributed
 from omegaconf import DictConfig, OmegaConf
-from peft import LoraConfig, TaskType, get_peft_model
+from peft import LoraConfig, PeftModel, TaskType, get_peft_model
 from tensordict import TensorDict
 from torch import nn, optim
 from torch.distributed.device_mesh import DeviceMesh, init_device_mesh
@@ -259,7 +259,21 @@ class FSDPSFTTrainer:
                     )
                 self.model.resize_token_embeddings(len(self.tokenizer))
 
-            if self.config.model.get("lora_rank", 0) > 0:
+            # Handle LoRA: either load existing adapter or create new one
+            lora_adapter_path = self.config.model.get("lora_adapter_path", None)
+            if lora_adapter_path is not None:
+                # Load existing LoRA adapter for continued training
+                self.model.enable_input_require_grads()
+                local_adapter_path = copy_to_local(src=lora_adapter_path, verbose=True)
+                self.model = PeftModel.from_pretrained(
+                    self.model,
+                    local_adapter_path,
+                    is_trainable=True,
+                )
+                self.model = self.model.to(torch_dtype)
+                if self.device_mesh.get_rank() == 0:
+                    print(f"Loaded LoRA adapter from {lora_adapter_path}")
+            elif self.config.model.get("lora_rank", 0) > 0:
                 self.model.enable_input_require_grads()
                 # Convert config to regular Python types before creating PEFT model
                 lora_config = {
