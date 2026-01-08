@@ -83,6 +83,46 @@ logger = logging.getLogger(__file__)
 logger.setLevel(os.getenv("VERL_SFT_LOGGING_LEVEL", "WARN"))
 
 
+class EpochSwitchingDataset(Dataset):
+    """A dataset wrapper that switches between different datasets based on epoch.
+    
+    This is useful when you want to use different training data for different epochs.
+    For example, use dataset A for epoch 1, dataset B for epoch 2, etc.
+    
+    If there are more epochs than datasets, it cycles through the datasets.
+    
+    Usage:
+        dataset1 = SFTDataset(...)  # For epoch 0
+        dataset2 = SFTDataset(...)  # For epoch 1
+        train_dataset = EpochSwitchingDataset([dataset1, dataset2])
+    """
+    
+    def __init__(self, datasets: list):
+        """
+        Args:
+            datasets: List of datasets, one per epoch. Cycles if more epochs than datasets.
+        """
+        if not datasets:
+            raise ValueError("datasets list cannot be empty")
+        self.datasets = datasets
+        self._current_epoch = 0
+    
+    def set_epoch(self, epoch: int):
+        """Set the current epoch to switch to the corresponding dataset."""
+        self._current_epoch = epoch % len(self.datasets)
+    
+    @property
+    def current_dataset(self):
+        """Get the dataset for the current epoch."""
+        return self.datasets[self._current_epoch]
+    
+    def __len__(self):
+        return len(self.current_dataset)
+    
+    def __getitem__(self, idx):
+        return self.current_dataset[idx]
+
+
 def extract_step(path):
     match = re.search(r"global_step_(\d+)", path)
     if match:
@@ -759,6 +799,13 @@ class FSDPSFTTrainer:
         train_time = 0
         for epoch in range(start_epoch, self.config.trainer.total_epochs):
             self.train_sampler.set_epoch(epoch=epoch)
+            
+            # Support for EpochSwitchingDataset - switch dataset based on epoch
+            if hasattr(self.train_dataset, 'set_epoch'):
+                self.train_dataset.set_epoch(epoch)
+                if rank == 0:
+                    print(f"Switched to dataset for epoch {epoch} "
+                          f"(dataset index {epoch % len(self.train_dataset.datasets)})")
 
             for step_in_epoch, data in enumerate(
                 tqdm(
@@ -835,7 +882,23 @@ def run_sft(config):
             print(f"Added {num_added} special tokens: {additional_special_tokens}")
             print(f"New vocabulary size: {len(tokenizer)}")
 
-    train_dataset = create_sft_dataset(config.data.train_files, config.data, tokenizer)
+    # Support for epoch-switching datasets via data.epoch_train_files
+    # If epoch_train_files is specified, create an EpochSwitchingDataset
+    epoch_train_files = config.data.get("epoch_train_files", None)
+    if epoch_train_files:
+        # epoch_train_files is a list of file paths (or list of lists), one per epoch
+        epoch_datasets = []
+        for i, epoch_files in enumerate(epoch_train_files):
+            dataset = create_sft_dataset(epoch_files, config.data, tokenizer)
+            epoch_datasets.append(dataset)
+            if rank == 0:
+                print(f"Created dataset for epoch {i}: {epoch_files}")
+        train_dataset = EpochSwitchingDataset(epoch_datasets)
+        if rank == 0:
+            print(f"Using EpochSwitchingDataset with {len(epoch_datasets)} datasets")
+    else:
+        train_dataset = create_sft_dataset(config.data.train_files, config.data, tokenizer)
+    
     val_dataset = create_sft_dataset(config.data.val_files, config.data, tokenizer)
 
     trainer = FSDPSFTTrainer(
