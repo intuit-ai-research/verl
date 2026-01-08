@@ -26,4 +26,7 @@ CUDA_VISIBLE_DEVICES=${VISIBLE_DEVICES} python3 -m recipe.spin.main_spin \
   trainer.test_freq=1 \
   +trainer.log_freq=1 \
   trainer.ref_update_freq=1 \
-  trainer.total_epochs=1000 2>&1 | tee verl_demo.log
+  trainer.total_epochs=1000 \
+  custom_reward_function.path=$HOME/user-default-efs/verl/recipe/spin/dummy_reward.py \
+  custom_reward_function.name=dummy_reward \
+  2>&1 | tee verl_demo.log

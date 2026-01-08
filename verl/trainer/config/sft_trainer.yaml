@@ -27,6 +27,9 @@ data:
 model:
   partial_pretrain: ~/models/gemma-1.1-7b-it
   use_shm: False
+  # Special tokens to add to the tokenizer (will also resize model embeddings)
+  # Can be a list of tokens or null. Example: ["<think>", "</think>", "<tool>", "</tool>"]
+  additional_special_tokens: null
   fsdp_config:
     model_dtype: fp32
     wrap_policy:

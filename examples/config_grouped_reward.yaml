@@ -1,0 +1,63 @@
+# Example configuration for using GroupedBatchRewardManager
+# This config shows how to set up grouped reward computation
+
+# Reward model configuration
+reward_model:
+  # Use the grouped_batch reward manager
+  reward_manager: grouped_batch
+  
+  # Enable grouping by group_id field in extra_info
+  # If false, each item is treated as its own group
+  use_group_id: true
+  
+  # Number of examples to print for debugging
+  num_examine: 3
+  
+  # Key to use for selecting reward function (e.g., "data_source")
+  reward_fn_key: data_source
+  
+  # Additional kwargs passed to your compute_score function
+  reward_kwargs:
+    diversity_weight: 0.1      # Weight for diversity bonus
+    consistency_weight: 0.05   # Weight for consistency bonus
+    # Add any other custom parameters your compute_score function needs
+
+# Data configuration
+data:
+  # Path to your preprocessed parquet files with group_id
+  train_files:
+    - /path/to/train_with_groups.parquet
+  
+  val_files:
+    - /path/to/val_with_groups.parquet
+  
+  # The reward function key
+  reward_fn_key: data_source
+
+# Trainer configuration (example for PPO)
+trainer:
+  project_name: grouped_reward_training
+  experiment_name: experiment_1
+  
+  # Other trainer settings...
+  total_epochs: 10
+  
+# Algorithm configuration
+algorithm:
+  # PPO or other algorithm settings
+  gamma: 0.99
+  lam: 0.95
+  
+# Actor and rollout configuration
+actor_rollout_ref:
+  # Rollout settings
+  rollout:
+    # If you want to generate N responses per prompt for best-of-N
+    # they should all have the same group_id
+    n: 1  # Or set to N > 1 for multiple samples per prompt
+    
+    temperature: 0.7
+    top_p: 0.9
+
+# Additional configurations as needed...
+

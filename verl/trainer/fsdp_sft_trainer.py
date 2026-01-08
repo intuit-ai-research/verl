@@ -250,6 +250,15 @@ class FSDPSFTTrainer:
 
                 _apply_liger_kernel_to_instance(model=self.model)
 
+            # Resize embeddings if tokenizer has more tokens than model vocab
+            if len(self.tokenizer) > self.model.config.vocab_size:
+                if self.device_mesh.get_rank() == 0:
+                    print(
+                        f"Resizing model embeddings from {self.model.config.vocab_size} "
+                        f"to {len(self.tokenizer)} to accommodate new special tokens"
+                    )
+                self.model.resize_token_embeddings(len(self.tokenizer))
+
             if self.config.model.get("lora_rank", 0) > 0:
                 self.model.enable_input_require_grads()
                 # Convert config to regular Python types before creating PEFT model
@@ -800,6 +809,18 @@ def run_sft(config):
 
     local_model_path = copy_to_local(src=config.model.partial_pretrain, verbose=True)
     tokenizer = hf_tokenizer(local_model_path, trust_remote_code=config.model.trust_remote_code)
+
+    # Add special tokens if specified in config
+    additional_special_tokens = config.model.get("additional_special_tokens", None)
+    if additional_special_tokens:
+        # Convert to regular list if it's an OmegaConf ListConfig
+        if hasattr(additional_special_tokens, "_iter_ex"):
+            additional_special_tokens = list(additional_special_tokens)
+        num_added = tokenizer.add_special_tokens({"additional_special_tokens": additional_special_tokens})
+        if rank == 0:
+            print(f"Added {num_added} special tokens: {additional_special_tokens}")
+            print(f"New vocabulary size: {len(tokenizer)}")
+
     train_dataset = create_sft_dataset(config.data.train_files, config.data, tokenizer)
     val_dataset = create_sft_dataset(config.data.val_files, config.data, tokenizer)
 

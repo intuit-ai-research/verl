@@ -15,15 +15,19 @@
 from .registry import get_reward_manager_cls, register  # noqa: I001
 from .batch import BatchRewardManager
 from .dapo import DAPORewardManager
+from .grouped_batch import GroupedBatchRewardManager
 from .naive import NaiveRewardManager
 from .prime import PrimeRewardManager
+from .tmdb import TMDBRewardManager
 
 # Note(haibin.lin): no need to include all reward managers here in case of complicated dependencies
 __all__ = [
     "BatchRewardManager",
     "DAPORewardManager",
+    "GroupedBatchRewardManager",
     "NaiveRewardManager",
     "PrimeRewardManager",
+    "TMDBRewardManager",
     "register",
     "get_reward_manager_cls",
 ]
